@@ -20,6 +20,11 @@ import {
   subtractAmounts,
 } from "../lib/stellar/validation";
 import { explorerTxUrl, stellarConfig } from "../lib/stellar/config";
+import {
+  applyMemoTemplate,
+  loadMemoTemplates,
+  type MemoTemplate,
+} from "../lib/memo-templates";
 import { MIN_REFRESH_INTERVAL_MS } from "../lib/stellar/client";
 import {
   isFederatedAddress,
@@ -94,12 +99,33 @@ export function SendForm() {
   const [assetKey, setAssetKey] = useState("native");
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
+  const [templates, setTemplates] = useState<MemoTemplate[]>([]);
+  const [selectedTemplate, setSelectedTemplate] = useState("");
+  const [receipt, setReceipt] = useState<{
+    destination: string;
+    destinationFingerprint: string;
+    assetCode: string;
+    assetIssuer?: string;
+    assetLabel: string;
+    amount: string;
+    memo?: string;
+    feeXlm: string;
+    network: string;
+    hash: string;
+    timestamp: string;
+  } | null>(null);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [stage, setStage] = useState<"form" | "review" | "sending" | "done">("form");
   const [feeXlm, setFeeXlm] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState(0);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTemplates(loadMemoTemplates());
+  }, []);
 
   const assetOptions = useMemo(
     () =>
@@ -348,6 +374,22 @@ export function SendForm() {
         baseFee: baseFee?.toString(),
       });
       const hash = await signAndSubmit(tx);
+      const fingerprint = (
+        resolution ? resolution.accountId : destination.trim()
+      ).replace(/^(.{6}).*(.{6})$/, "$1…$2");
+      setReceipt({
+        destination: resolution ? resolution.accountId : destination.trim(),
+        destinationFingerprint: fingerprint,
+        assetCode: asset.assetCode,
+        assetIssuer: asset.assetIssuer,
+        assetLabel: selected?.label ?? assetKey,
+        amount: amount.trim(),
+        memo: effectiveMemo || undefined,
+        feeXlm: feeXlm ? `${feeXlm} XLM` : "unknown",
+        network: stellarConfig.name,
+        hash,
+        timestamp: new Date().toISOString(),
+      });
       setTxHash(hash);
       setStage("done");
       // Rate-limited balance refresh (never faster than 10s).
@@ -374,15 +416,89 @@ export function SendForm() {
     setAssetKey("native");
     setFieldErrors({});
     setTxHash(null);
+    setReceipt(null);
+    setCopiedReceipt(false);
     setError(null);
     setStage("form");
   };
 
   if (stage === "done" && txHash) {
+    const r = receipt;
+    const copyReceipt = async () => {
+      const lines = [
+        "Nyx payment receipt",
+        `Network: ${r?.network ?? stellarConfig.name}`,
+        `Status: accepted by the network (finality per explorer/history)`,
+        `Hash: ${txHash}`,
+        `Explorer: ${explorerTxUrl(txHash)}`,
+        `Timestamp: ${r?.timestamp ?? ""}`,
+        `To: ${r?.destination ?? ""}`,
+        `Destination fingerprint: ${r?.destinationFingerprint ?? ""}`,
+        `Asset: ${r?.assetCode ?? ""}${r?.assetIssuer ? ` (${r.assetIssuer})` : ""}`,
+        `Amount: ${r?.amount ?? ""}`,
+        `Memo: ${r?.memo ?? "(none)"}`,
+        `Fee quoted: ${r?.feeXlm ?? "unknown"}`,
+      ];
+      const text = lines.join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopiedReceipt(true);
+        setTimeout(() => setCopiedReceipt(false), 2000);
+      } catch (e) {
+        console.error(friendlyErrorMessage(e));
+      }
+    };
     return (
-      <Card className="mx-auto max-w-md text-center">
+      <Card className="mx-auto max-w-md">
         <CardTitle>Payment sent</CardTitle>
         <p className="text-sm text-success">The network accepted your transaction.</p>
+        <dl className="mt-3 space-y-2 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">Network</dt>
+            <dd className="text-ink">{r?.network ?? stellarConfig.name}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">To</dt>
+            <dd className="break-all text-right font-mono text-xs text-ink">
+              {r?.destination ?? ""}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">Destination fingerprint</dt>
+            <dd className="text-ink">{r?.destinationFingerprint ?? ""}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">Asset</dt>
+            <dd className="text-ink">
+              {r?.assetCode === "native" ? "XLM" : r?.assetCode}
+              {r?.assetIssuer ? ` (${r.assetIssuer})` : ""}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">Amount</dt>
+            <dd className="font-medium text-ink">{r?.amount ?? ""}</dd>
+          </div>
+          {r?.memo && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-dim">Memo</dt>
+              <dd className="text-right text-ink">{r.memo}</dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">Fee quoted</dt>
+            <dd className="text-ink">{r?.feeXlm ?? "unknown"}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">Hash</dt>
+            <dd className="break-all font-mono text-xs text-ink">{txHash}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-dim">Time</dt>
+            <dd className="text-ink">
+              {r?.timestamp ? new Date(r.timestamp).toLocaleString() : ""}
+            </dd>
+          </div>
+        </dl>
         <p className="mt-3 break-all font-mono text-xs text-dim">{txHash}</p>
         <div className="mt-4 flex justify-center gap-3">
           <a
@@ -394,11 +510,18 @@ export function SendForm() {
             View in explorer →
           </a>
         </div>
-        <div className="mt-4">
+        <div className="mt-4 flex justify-center gap-3">
+          <Button variant="secondary" onClick={() => void copyReceipt()}>
+            {copiedReceipt ? "Copied!" : "Copy receipt"}
+          </Button>
           <Button variant="secondary" onClick={reset}>
             Send another
           </Button>
         </div>
+        <p className="mt-3 text-xs text-dim">
+          Finality is determined by the explorer and your history, not by this card. No
+          receipt data is stored or added to the URL.
+        </p>
       </Card>
     );
   }
@@ -573,6 +696,55 @@ export function SendForm() {
           error={fieldErrors.amount}
           hint={`Spendable: ${spendable}`}
         />
+        {templates.length > 0 && !federationMemo && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor="memo-template" className="text-sm font-medium text-ink">
+              Memo template (local only)
+            </label>
+            <div className="flex gap-2">
+              <select
+                id="memo-template"
+                value={selectedTemplate}
+                onChange={(e) => setSelectedTemplate(e.target.value)}
+                className="flex-1 rounded-xl border border-blush-200 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+              >
+                <option value="">Choose a saved memo…</option>
+                {templates.map((t) => (
+                  <option key={t.name} value={t.name}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="secondary"
+                type="button"
+                disabled={!selectedTemplate}
+                onClick={() => {
+                  if (!selectedTemplate) return;
+                  try {
+                    const applied = applyMemoTemplate(selectedTemplate);
+                    setMemo(applied);
+                    setFieldErrors((errs) => {
+                      const next = { ...errs };
+                      delete next.memo;
+                      return next;
+                    });
+                  } catch (e) {
+                    setFieldErrors((errs) => ({
+                      ...errs,
+                      memo: "Memo must be at most 28 bytes.",
+                    }));
+                  }
+                }}
+              >
+                Apply
+              </Button>
+            </div>
+            <p className="text-xs text-dim">
+              Templates are stored on this device only and are never sent anywhere.
+            </p>
+          </div>
+        )}
         <Input
           label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
           placeholder="Up to 28 bytes"
