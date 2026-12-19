@@ -298,3 +298,13 @@ go; asset search must only ever call the configured Horizon `/assets`.
 - [ ] Playwright harness: see docs/e2e-playwright.md — `@playwright/test`
       1.66.0 exact-pinned (maintainer-approved, Chromium only, no CI
       change in this PR); suite passes 3× locally with failure artefacts.
+
+
+## Price history (issue #117)
+
+- [ ] Load a trusted asset's Horizon trade aggregations for hourly and daily resolutions.
+- [ ] Confirm the chart and OHLC table use the same buckets and values.
+- [ ] Confirm missing buckets show “No trades” and chart gaps, never interpolated prices.
+- [ ] Confirm decimal values retain up to seven places without floating-point rounding.
+- [ ] Confirm the testnet market-data disclaimer remains visible while loading and after data loads.
+- [ ] Change asset and resolution and verify the previous request is cancelled and new data is fetched.
