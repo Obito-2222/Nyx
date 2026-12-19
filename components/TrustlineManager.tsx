@@ -15,6 +15,7 @@ import { isValidAssetCode, isValidIssuer } from "../lib/stellar/validation";
 import { friendlyErrorMessage } from "../lib/errors";
 import { AssetSearch } from "./AssetSearch";
 import { TrustlineLimitsDashboard } from "./TrustlineLimitsDashboard";
+import { PriceHistory } from "./PriceHistory";
 
 /**
  * Trustlines: list what the account trusts, add a trustline by asset code +
@@ -167,6 +168,8 @@ export function TrustlineManager() {
       </Card>
 
       {account && <TrustlineLimitsDashboard account={account} fetchedAt={fetchedAt} />}
+
+      {issued.length > 0 && <PriceHistory assets={issued.filter((b) => b.assetIssuer).map((b) => ({ assetCode: b.assetCode, assetIssuer: b.assetIssuer! }))} />}
 
       <AssetSearch
         onSelect={(selectedCode, selectedIssuer) => {
