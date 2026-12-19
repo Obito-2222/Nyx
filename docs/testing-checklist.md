@@ -298,3 +298,14 @@ go; asset search must only ever call the configured Horizon `/assets`.
 - [ ] Playwright harness: see docs/e2e-playwright.md — `@playwright/test`
       1.66.0 exact-pinned (maintainer-approved, Chromium only, no CI
       change in this PR); suite passes 3× locally with failure artefacts.
+
+
+## Saved memo templates (issue #108)
+
+- [ ] Save a named memo and verify it appears in the local-only template picker.
+- [ ] Apply a template and verify the memo remains editable and is revalidated at review.
+- [ ] Confirm 28 UTF-8 bytes are accepted and 29 bytes are rejected, including multibyte characters and emoji.
+- [ ] Confirm duplicate and system-like names are rejected.
+- [ ] Confirm corrupted storage and old over-limit templates are ignored safely.
+- [ ] Confirm storage quota failures show a user-visible error.
+- [ ] Delete a saved template and verify it is removed from local storage.
